@@ -1,0 +1,229 @@
+<title>열탈진 모듈 설계도</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Schibsted+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: 팀이 보고 그대로 조립하는 기술 설계도
+   IDEA 제도판 위 설계 도면 한 장: 회로도, 단면 제작도, 배치도, 부품표가 같은 선과 기호로 이어짐
+   PICTURE 첫 화면은 ESP32 중심 전체 회로도, 아래로 체온 패드 분해 단면도와 헬멧 측면 배치도
+   COLOUR 돌 회색 바탕, 검정 잉크, 벽돌색 강조, 흰 도면 패널, 배선은 신호마다 고유색
+   TYPE Schibsted Grotesk 700 숫자·영문 + Noto Sans KR
+   LAYOUT 노트북: 제목과 요약 위, 회로도 전폭, 아래 표 두 칸 / 폰: 제목, 가로 스크롤 회로도, 표 한 칸 */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#141210,#ece8e2);--mute:light-dark(#5d5850,#a8a197);--panel:light-dark(#ffffff,#211e1b);--rule:light-dark(#c9c4bc,#3a3531);--accent:light-dark(#c8371e,#ff7a5c);--soft:light-dark(#f4f2ee,#1c1a17);--w1:light-dark(#b0640c,#f0a24a);--wdht:light-dark(#6b4fa8,#b59cf0);--wscl:light-dark(#1f7a4d,#5fd39a);--wsda:light-dark(#2456c2,#7aa5ff);--pwr:light-dark(#8a857c,#8f887e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR","Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font:700 clamp(32px,4.6vw,48px)/1.08 "Schibsted Grotesk","Noto Sans KR",sans-serif;letter-spacing:-.02em;margin:0 0 12px}
+h2{font:700 clamp(22px,2.6vw,28px)/1.2 "Schibsted Grotesk","Noto Sans KR",sans-serif;letter-spacing:-.01em;margin:0 0 8px}
+.lead{max-width:68ch;color:var(--mute);margin:0}
+.head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:end;margin-bottom:20px}
+.facts{display:flex;gap:28px;flex-wrap:wrap}
+.fact b{display:block;font:700 28px/1 "Schibsted Grotesk",sans-serif;color:var(--accent)}
+.fact span{font-size:13px;color:var(--mute)}
+.sheet{background:var(--panel);border:1px solid var(--rule);border-radius:6px}
+.scroll{overflow-x:auto}
+.sheet svg{display:block;width:100%;min-width:680px;height:auto}
+.sheet svg text{font-family:"Noto Sans KR","Schibsted Grotesk",sans-serif;fill:var(--ink)}
+.cap{font-size:13px;color:var(--mute);margin:10px 2px 0}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:28px}
+.pair{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;align-items:start}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:500;color:var(--mute);font-size:13px;border-bottom:1.5px solid var(--ink);padding:8px 10px 6px 0}
+td{border-bottom:1px solid var(--rule);padding:9px 10px 9px 0;vertical-align:top}
+td.pin{font:700 15px "Schibsted Grotesk",sans-serif;white-space:nowrap}
+.sw{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:8px}
+ol.steps{margin:0;padding:0;list-style:none;counter-reset:s}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:40px minmax(0,1fr);gap:4px 12px;padding:14px 0;border-bottom:1px solid var(--rule)}
+ol.steps li::before{content:counter(s);font:700 22px/1 "Schibsted Grotesk",sans-serif;color:var(--accent);grid-row:span 2}
+ol.steps b{font-weight:700}
+.chk{font-size:14px;color:var(--mute)}
+.note{border-left:3px solid var(--accent);padding:2px 0 2px 14px;margin:18px 0 0;font-size:15px}
+.legend{margin:0;padding:0;list-style:none}
+.legend li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.num{width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font:700 13px/24px "Schibsted Grotesk",sans-serif;text-align:center}
+.alt{background:var(--soft)}
+@media(max-width:860px){.cols,.pair{grid-template-columns:minmax(0,1fr)}.head{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 6px 6px 0}.facts{gap:18px}.fact b{font-size:24px}}
+</style>
+
+<section class="band"><div class="wrap">
+  <div class="head">
+    <div>
+      <h1>열탈진·열사병 모듈 설계도</h1>
+      <p class="lead">ESP32 하나에 센서 4종을 연결해 추정 체온, 체감온도, 심박, 움직임으로 열 위험을 판단한다. 모든 센서는 3.3V로 동작하고, 핀 번호는 안전모 통합 설계와 같다.</p>
+    </div>
+    <div class="facts">
+      <div class="fact"><b>4종</b><span>센서 (DS18B20 2개)</span></div>
+      <div class="fact"><b>4핀</b><span>GPIO 사용</span></div>
+      <div class="fact"><b>3.3V</b><span>전원 전부</span></div>
+    </div>
+  </div>
+
+  <div class="sheet scroll">
+    <svg viewBox="0 0 680 470" role="img" aria-label="ESP32 중심 회로도: 왼쪽 DS18B20 두 개와 DHT22, 오른쪽 MAX30102와 GY-6500">
+      <g font-size="13">
+      <g stroke="var(--rule)" fill="var(--soft)"><rect x="30" y="60" width="130" height="64" rx="5"/><rect x="30" y="156" width="130" height="64" rx="5"/><rect x="30" y="300" width="130" height="84" rx="5"/><rect x="540" y="66" width="110" height="94" rx="5"/><rect x="540" y="226" width="110" height="94" rx="5"/></g>
+      <rect x="300" y="170" width="140" height="230" rx="6" fill="var(--ink)"/>
+      <text x="370" y="276" text-anchor="middle" font-size="18" font-weight="700" style="fill:var(--panel)">ESP32</text>
+      <text x="370" y="298" text-anchor="middle" style="fill:var(--panel)">DevKitC</text>
+      <g style="fill:var(--panel)"><text x="308" y="194">3V3</text><text x="308" y="234">GPIO4</text><text x="308" y="344">GPIO13</text><text x="308" y="384">GND</text><text x="432" y="214" text-anchor="end">GPIO22</text><text x="432" y="254" text-anchor="end">GPIO21</text></g>
+      <text x="40" y="82" font-weight="700">DS18B20 A</text><text x="40" y="104" style="fill:var(--mute)">피부쪽</text>
+      <text x="40" y="178" font-weight="700">DS18B20 B</text><text x="40" y="200" style="fill:var(--mute)">바깥쪽</text>
+      <text x="40" y="326" font-weight="700">DHT22</text><text x="40" y="348" style="fill:var(--mute)">주변 온습도</text>
+      <text x="644" y="90" text-anchor="end" font-weight="700">MAX30102</text><text x="644" y="110" text-anchor="end" style="fill:var(--mute)">심박</text>
+      <text x="644" y="250" text-anchor="end" font-weight="700">GY-6500</text><text x="644" y="270" text-anchor="end" style="fill:var(--mute)">움직임</text>
+      <g text-anchor="end" style="fill:var(--mute)"><text x="154" y="82">VDD</text><text x="154" y="98">DQ</text><text x="154" y="114">GND</text><text x="154" y="178">VDD</text><text x="154" y="194">DQ</text><text x="154" y="210">GND</text><text x="154" y="318">VCC</text><text x="154" y="336">DATA</text><text x="154" y="354">NC</text><text x="154" y="372">GND</text></g>
+      <g style="fill:var(--mute)"><text x="546" y="86">VIN</text><text x="546" y="106">SCL</text><text x="546" y="126">SDA</text><text x="546" y="146">GND</text><text x="546" y="246">VCC</text><text x="546" y="266">GND</text><text x="546" y="286">SCL</text><text x="546" y="306">SDA</text></g>
+      <g stroke="var(--pwr)" stroke-width="1.4"><path d="M160 78h10M160 110h10M160 174h10M160 206h10M160 314h10M160 368h10M300 190h-12M300 380h-12M540 82h-10M540 142h-10M540 242h-10M540 262h-10"/></g>
+      <g font-size="12" style="fill:var(--mute)"><text x="174" y="82">3.3V</text><text x="174" y="114">GND</text><text x="174" y="178">3.3V</text><text x="174" y="210">GND</text><text x="174" y="318">3.3V</text><text x="174" y="372">GND</text><text x="284" y="194" text-anchor="end">3.3V 공급</text><text x="284" y="384" text-anchor="end">GND 공급</text><text x="526" y="86" text-anchor="end">3.3V</text><text x="526" y="146" text-anchor="end">GND</text><text x="526" y="246" text-anchor="end">3.3V</text><text x="526" y="266" text-anchor="end">GND</text></g>
+      <g fill="none" stroke="var(--w1)" stroke-width="2"><path d="M160 94H215V230H300"/><path d="M160 190H215"/><path d="M215 128h10M255 128h10"/></g>
+      <rect x="225" y="122" width="30" height="12" rx="2" fill="var(--panel)" stroke="var(--w1)" stroke-width="1.5"/>
+      <circle cx="215" cy="190" r="3.5" fill="var(--w1)"/><circle cx="215" cy="128" r="3.5" fill="var(--w1)"/>
+      <text x="240" y="114" text-anchor="middle" font-size="12" font-weight="700">4.7kΩ</text><text x="270" y="132" font-size="12" style="fill:var(--mute)">3.3V</text>
+      <path d="M160 332H300" fill="none" stroke="var(--wdht)" stroke-width="2"/>
+      <g fill="none" stroke="var(--wscl)" stroke-width="2"><path d="M540 102H460V282"/><path d="M440 210H460"/><path d="M540 282H485a5 5 0 0 0 -10 0H460"/></g>
+      <circle cx="460" cy="210" r="3.5" fill="var(--wscl)"/>
+      <g fill="none" stroke="var(--wsda)" stroke-width="2"><path d="M540 122H480V302H540"/><path d="M440 250H455a5 5 0 0 1 10 0H480"/></g>
+      <circle cx="480" cy="250" r="3.5" fill="var(--wsda)"/>
+      <text x="460" y="322" text-anchor="middle" font-size="12" font-weight="700" style="fill:var(--wscl)">SCL</text><text x="482" y="340" text-anchor="middle" font-size="12" font-weight="700" style="fill:var(--wsda)">SDA</text>
+      <text x="30" y="36" font-size="12" style="fill:var(--mute)">회로도 · 전원 표시(3.3V, GND)는 모두 ESP32의 3V3·GND 핀에 연결</text>
+      <text x="30" y="430" font-size="12" style="fill:var(--mute)">DS18B20 다리: 평평한 면을 보고 왼쪽부터 GND · DQ · VDD</text>
+      <text x="30" y="450" font-size="12" style="fill:var(--mute)">DHT22가 4핀 단품이면 DATA와 3.3V 사이에 10kΩ 추가 (3핀 모듈은 내장)</text>
+      </g>
+    </svg>
+  </div>
+
+  <div class="cols">
+    <div>
+      <h2>핀 연결표</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>ESP32</th><th>연결</th><th>배선</th></tr></thead>
+        <tbody>
+          <tr><td class="pin">3V3</td><td>브레드보드 + 레일 → 모든 센서 전원</td><td><span class="sw" style="background:var(--pwr)"></span>전원</td></tr>
+          <tr><td class="pin">GND</td><td>브레드보드 − 레일 → 모든 센서 GND</td><td><span class="sw" style="background:var(--pwr)"></span>전원</td></tr>
+          <tr><td class="pin">GPIO4</td><td>DS18B20 A·B의 DQ (4.7kΩ로 3.3V 풀업)</td><td><span class="sw" style="background:var(--w1)"></span>1-Wire</td></tr>
+          <tr><td class="pin">GPIO13</td><td>DHT22 DATA</td><td><span class="sw" style="background:var(--wdht)"></span>데이터</td></tr>
+          <tr><td class="pin">GPIO22</td><td>MAX30102 SCL, GY-6500 SCL</td><td><span class="sw" style="background:var(--wscl)"></span>I²C SCL</td></tr>
+          <tr><td class="pin">GPIO21</td><td>MAX30102 SDA, GY-6500 SDA</td><td><span class="sw" style="background:var(--wsda)"></span>I²C SDA</td></tr>
+        </tbody>
+      </table></div>
+      <p class="cap">선택(팀 통합용): LED 초록 GPIO18 · 노랑 19 · 빨강 5 (각 220Ω), 부저 25, 진동모터 26. 없어도 시리얼로 동작 확인 가능.</p>
+    </div>
+    <div>
+      <h2>부품 목록</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>부품</th><th>수량</th><th>역할</th></tr></thead>
+        <tbody>
+          <tr><td>ESP32 DevKitC</td><td>1</td><td>판단·알림, 팀 통합 보드</td></tr>
+          <tr><td>DS18B20 (TO-92)</td><td>2</td><td>체온 패드 A(피부쪽)·B(바깥쪽)</td></tr>
+          <tr><td>4.7kΩ 저항</td><td>1</td><td>DS18B20 풀업</td></tr>
+          <tr><td>DHT22</td><td>1</td><td>주변 온습도 → 체감온도</td></tr>
+          <tr><td>MAX30102</td><td>1</td><td>심박</td></tr>
+          <tr><td>GY-6500</td><td>1</td><td>움직임 (탈진 판단)</td></tr>
+          <tr><td>양면 폼테이프</td><td>약간</td><td>체온 패드 단열층 (3겹, 3~5mm)</td></tr>
+          <tr><td>열전도·절연 테이프, 전선</td><td>약간</td><td>패드 고정, 30~50cm 연장선</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band alt"><div class="wrap pair">
+  <div>
+    <h2>체온 패드 제작도</h2>
+    <p class="lead" style="margin-bottom:16px">DS18B20 두 개 사이에 단열층을 끼운 샌드위치. 몸에서 나온 열이 단열층에서 막혀 A가 B보다 따뜻해지고, 이 차이로 심부체온을 추정한다.</p>
+    <div class="sheet scroll">
+      <svg viewBox="0 0 620 360" role="img" aria-label="체온 패드 분해 단면도: 위부터 헬멧 내피, 센서 B, 폼테이프 3겹, 센서 A, 열전도 테이프, 이마">
+        <g font-size="13">
+        <rect x="80" y="30" width="300" height="16" rx="3" fill="var(--rule)"/>
+        <g fill="var(--ink)"><path d="M190 64h40v18a20 9 0 0 1 -40 0z"/><path d="M190 206h40v18a20 9 0 0 1 -40 0z"/></g>
+        <g fill="var(--w1)" opacity=".85"><rect x="150" y="104" width="120" height="22" rx="2"/><rect x="150" y="130" width="120" height="22" rx="2"/><rect x="150" y="156" width="120" height="22" rx="2"/></g>
+        <rect x="165" y="244" width="90" height="8" rx="2" fill="var(--wsda)"/>
+        <path d="M60 268H400" stroke="var(--ink)" stroke-width="1.5"/>
+        <rect x="60" y="268" width="340" height="40" fill="var(--accent)" opacity=".18"/>
+        <g stroke="var(--accent)" stroke-width="2" fill="none"><path d="M140 300V200M210 300V250M280 300V200"/><path d="M134 208l6-10 6 10M274 208l6-10 6 10"/></g>
+        <g stroke="var(--pwr)" stroke-width="1.5" fill="none"><path d="M200 82v8H110M210 82v12H110M220 82v16H110"/><path d="M200 224v6H110M210 224v10H110M220 224v14H110"/></g>
+        <text x="20" y="94" font-size="12" style="fill:var(--mute)">B 전선</text><text x="20" y="234" font-size="12" style="fill:var(--mute)">A 전선</text>
+        <g stroke="var(--mute)" stroke-width="1"><path d="M300 104v74M294 104h12M294 178h12"/></g>
+        <text x="312" y="146" font-weight="700">3~5mm</text>
+        <g stroke="var(--rule)" stroke-dasharray="3 3"><path d="M380 38H440M232 72H440M272 140H440M232 214H440M257 248H440M400 286H440"/></g>
+        <g><text x="448" y="42">헬멧 내피 (외기 차단)</text><text x="448" y="76" font-weight="700">센서 B · 바깥쪽</text><text x="448" y="144">폼테이프 3겹 (단열층)</text><text x="448" y="218" font-weight="700">센서 A · 피부쪽</text><text x="448" y="252">열전도 테이프</text><text x="448" y="290">이마 (열이 위로 나옴)</text></g>
+        <text x="60" y="340" font-size="12" style="fill:var(--mute)">센서 크기 약 5×4mm, 패드 전체 약 1×1cm · 평평한 면이 아래(이마 쪽)를 향함</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <div>
+    <h2 style="font-size:20px">만드는 순서</h2>
+    <ol class="steps">
+      <li><b>전선 연장</b><span class="chk">두 센서 다리에 30~50cm 전선을 납땜하고, 다리마다 절연 테이프나 수축 튜브로 감싼다.</span></li>
+      <li><b>A 준비</b><span class="chk">A의 평평한 면에 열전도 테이프를 붙인다. 이 면이 이마에 닿는다. 없으면 생략하고 밀착만 잘 시킨다.</span></li>
+      <li><b>단열층</b><span class="chk">1×1cm 폼테이프 3장을 A의 반대쪽 면에 겹쳐 붙인다.</span></li>
+      <li><b>B 올리기</b><span class="chk">폼 위에 B를 붙이고 전체를 절연 테이프로 감는다. A의 평평한 면은 가리지 않는다.</span></li>
+      <li><b>확인</b><span class="chk">브레드보드에 다시 연결해 두 값이 나오는지 보고, A를 손가락으로 잡아 A 값이 오르는지 확인한다.</span></li>
+    </ol>
+    <p class="note">단열 재료를 정한 뒤에는 바꾸지 않는다. 바꾸면 보정 상수 k를 다시 맞춰야 한다.</p>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap pair">
+  <div>
+    <h2>헬멧 배치도</h2>
+    <p class="lead" style="margin-bottom:16px">측면에서 본 안전모 안쪽. 체온 패드와 심박 센서는 이마에 닿고, 온습도 센서만 바깥에 둔다.</p>
+    <div class="sheet scroll">
+      <svg viewBox="0 0 620 330" role="img" aria-label="안전모 측면 배치도: 이마에 체온 패드와 MAX30102, 정수리에 GY-6500, 바깥에 DHT22, 뒤쪽에 ESP32와 배터리">
+        <g font-size="13">
+        <path d="M90 236C90 120 190 52 320 52S550 120 550 236Z" fill="var(--soft)" stroke="var(--ink)" stroke-width="2.5"/>
+        <path d="M60 236H580" stroke="var(--ink)" stroke-width="5" stroke-linecap="round"/>
+        <path d="M118 236C120 140 205 80 320 80S520 140 522 236" fill="none" stroke="var(--rule)" stroke-width="2" stroke-dasharray="6 5"/>
+        <path d="M118 214H186" stroke="var(--accent)" stroke-width="6" stroke-linecap="round" opacity=".45"/>
+        <path d="M150 210C210 120 300 96 330 100S470 150 470 198" fill="none" stroke="var(--pwr)" stroke-width="1.5" stroke-dasharray="2 4"/>
+        <rect x="124" y="198" width="22" height="14" rx="3" fill="var(--w1)"/>
+        <rect x="156" y="198" width="22" height="14" rx="3" fill="var(--wsda)"/>
+        <rect x="306" y="86" width="30" height="16" rx="3" fill="var(--wscl)"/>
+        <rect x="338" y="34" width="34" height="18" rx="3" fill="var(--wdht)"/>
+        <rect x="436" y="176" width="56" height="34" rx="4" fill="var(--ink)"/>
+        <g font-size="12" font-weight="700" text-anchor="middle" style="fill:#fff">
+          <circle cx="135" cy="180" r="11" fill="var(--accent)"/><text x="135" y="184">1</text>
+          <circle cx="168" cy="180" r="11" fill="var(--accent)"/><text x="168" y="184">2</text>
+          <circle cx="321" cy="124" r="11" fill="var(--accent)"/><text x="321" y="128">3</text>
+          <circle cx="355" cy="16" r="11" fill="var(--accent)"/><text x="355" y="20">4</text>
+          <circle cx="464" cy="156" r="11" fill="var(--accent)"/><text x="464" y="160">5</text>
+        </g>
+        <text x="96" y="262" style="fill:var(--mute)">앞 (이마)</text><text x="544" y="262" text-anchor="end" style="fill:var(--mute)">뒤</text>
+        <text x="90" y="300" font-size="12" style="fill:var(--mute)">점선: 헬멧 내피 · 굵은 띠: 이마 땀받이 · 점 선: 전선 경로 (내피 안쪽으로)</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <div>
+    <h2 style="font-size:20px">위치와 이유</h2>
+    <ul class="legend">
+      <li><span class="num">1</span><span><b>체온 패드</b> · 이마 땀받이 왼쪽. A면이 이마에 밀착해야 한다.</span></li>
+      <li><span class="num">2</span><span><b>MAX30102</b> · 이마 땀받이 오른쪽. 체온 패드와 겹치지 않게 떨어뜨린다.</span></li>
+      <li><span class="num">3</span><span><b>GY-6500</b> · 안쪽 정수리. 머리 움직임을 그대로 받는다.</span></li>
+      <li><span class="num">4</span><span><b>DHT22</b> · 헬멧 바깥 윗면. 안쪽에 두면 체온 때문에 주변 온도가 높게 나온다.</span></li>
+      <li><span class="num">5</span><span><b>ESP32 + 배터리</b> · 뒤쪽 안. 앞쪽 센서 무게와 균형을 맞춘다.</span></li>
+    </ul>
+    <p class="note">헬멧을 쓰고 5분이 지난 뒤부터 체온 값을 믿는다. 그 전에는 단열층이 데워지는 중이라 코드도 체온 판단을 꺼 둔다.</p>
+  </div>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+  <h2>조립·테스트 순서</h2>
+  <p class="lead" style="margin-bottom:12px">센서를 하나 꽂을 때마다 코드를 올리고 시리얼 모니터(115200)로 확인한다. 한 번에 다 꽂으면 고장 위치를 찾기 어렵다.</p>
+  <div class="cols" style="margin-top:0">
+    <ol class="steps">
+      <li><b>ESP32와 전원 레일</b><span class="chk">브레드보드 두 개 사이에 ESP32를 걸쳐 꽂고, 3V3 → + 레일, GND → − 레일. 위아래 레일은 따로이므로 점퍼로 잇는다. 5V 핀은 쓰지 않는다.</span></li>
+      <li><b>DS18B20 두 개 + 4.7kΩ</b><span class="chk">확인: "DS18B20 2개 발견". 0개면 저항 위치, 1개면 그 센서의 다리 방향을 본다.</span></li>
+      <li><b>DHT22</b><span class="chk">확인: "DHT22 읽기 실패"가 없고 체감온도가 실내 온도와 비슷하다.</span></li>
+    </ol>
+    <ol class="steps" start="4" style="counter-reset:s 3">
+      <li><b>MAX30102 + GY-6500</b><span class="chk">확인: "응답 없음" 메시지가 없다. 안 되면 SDA·SCL이 바뀌었는지 먼저 본다.</span></li>
+      <li><b>심박 확인</b><span class="chk">MAX30102에 손가락을 10초 올려 심박이 나오는지 본다. 이마에서 계속 0이면 코드의 <code>ir &lt; 30000</code> 기준을 낮춘다.</span></li>
+      <li><b>체온 패드와 헬멧 장착</b><span class="chk">위 제작도대로 패드를 만들어 배치도대로 붙이고, 5분 뒤 추정 체온이 36~37.5°C 근처인지 본다. 벗어나면 <code>k=값</code>으로 보정한다.</span></li>
+    </ol>
+  </div>
+</div></section>

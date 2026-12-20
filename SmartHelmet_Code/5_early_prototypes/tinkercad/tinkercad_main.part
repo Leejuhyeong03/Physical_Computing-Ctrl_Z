@@ -1,0 +1,165 @@
+
+// =====================================================================
+//  Tinkercad (Arduino Uno) 하드웨어 부분
+//  Tinkercad에 없는 부품은 대체:
+//    DS18B20 x2  -> TMP36 x2 (A0 피부, A1 바깥)
+//    MAX30102    -> 가변저항 A2 (심박 40~180)
+//    호흡 고무줄 -> 가변저항 A3 (호흡 6~40회/분)
+//    GSR         -> 가변저항 A4
+//    MQ-3        -> 가스 센서 A5
+//    VL53L1X     -> HC-SR04 초음파 (10cm 이내 = 착용)
+//    MPU-6500    -> 충격 버튼 D6 + 움직임 슬라이드 스위치 D5
+//    근접 센서   -> 턱끈 슬라이드 스위치 D3
+//    NEO-6M      -> GPS 슬라이드 스위치 D4 (위치는 맨홀 A 근처로 고정)
+//    DHT22       -> 없음 (25°C, 50%로 고정)
+//  스위치·버튼은 한쪽 다리를 GND에 연결 (내부 풀업 사용, 연결되면 LOW)
+// =====================================================================
+
+#define PIN_SOS      2
+#define PIN_STRAP    3
+#define PIN_GPS      4
+#define PIN_MOTION   5
+#define PIN_IMPACT   6
+#define PIN_ECHO     7
+#define PIN_TRIG     8
+#define PIN_BUZZER   9
+#define PIN_LED_G    10
+#define PIN_LED_Y    11
+#define PIN_LED_R    12
+#define PIN_VIB      13   // 진동모터 대신 LED
+#define PIN_T_SKIN   A0
+#define PIN_T_TOP    A1
+#define PIN_HR       A2
+#define PIN_BREATH   A3
+#define PIN_GSR      A4
+#define PIN_ALCOHOL  A5
+
+const uint32_t ALCOHOL_WARMUP_MS = 5000;   // 가스 센서 예열 (시연용 5초)
+
+Site SITES[] = {
+  {"MANHOLE_A", 37.504500, 126.957000},
+  {"TANK_B",    37.505000, 126.958000},
+};
+
+HelmetLogic logic;
+Inputs in;
+Outputs out;
+
+float readTmp36(int pin) {                 // TMP36: 0.5V = 0°C, 10mV/°C
+  float v = analogRead(pin) * 5.0 / 1024.0;
+  return (v - 0.5) * 100.0;
+}
+
+long readDistanceCm() {                    // HC-SR04
+  digitalWrite(PIN_TRIG, LOW);  delayMicroseconds(2);
+  digitalWrite(PIN_TRIG, HIGH); delayMicroseconds(10);
+  digitalWrite(PIN_TRIG, LOW);
+  unsigned long us = pulseIn(PIN_ECHO, HIGH, 25000);
+  return us == 0 ? -1 : (long)(us / 58);
+}
+
+// ---------- 1차 알림 ----------
+int buzzerFreq = 0;
+void buzz(int f) {
+  if (f == buzzerFreq) return;
+  if (f) tone(PIN_BUZZER, f); else noTone(PIN_BUZZER);
+  buzzerFreq = f;
+}
+
+void alertOutput(Level lvl, uint32_t now) {
+  bool g = false, y = false, r = false, vib = false; int f = 0;
+  switch (lvl) {
+    case NORMAL:    g = true; break;
+    case CAUTION:   y = true; vib = (now % 2000) < 200; break;
+    case DANGER:    r = true; vib = (now % 1000) < 500; f = ((now % 600) < 300) ? 2000 : 0; break;
+    case EMERGENCY: r = (now % 300) < 150; vib = true; f = 2500; break;
+  }
+  digitalWrite(PIN_LED_G, g); digitalWrite(PIN_LED_Y, y); digitalWrite(PIN_LED_R, r);
+  digitalWrite(PIN_VIB, vib);
+  buzz(f);
+}
+
+// ---------- 2차 알림 (관리자 전송 대신 시리얼 출력) ----------
+void printStatus() {
+  Serial.print(F("["));            Serial.print(levelName(out.overall));
+  Serial.print(F("] core="));      Serial.print(out.tCore, 1);
+  Serial.print(F(" hr="));         Serial.print(in.heartBpm, 0);
+  Serial.print(F(" br="));         Serial.print(in.breathPerMin, 0);
+  Serial.print(F(" alc="));        Serial.print(in.alcoholRaw);
+  Serial.print(F(" worn="));       Serial.print(in.helmetWorn ? F("O") : F("X"));
+  Serial.print(F(" strap="));      Serial.print(in.strapFastened ? F("O") : F("X"));
+  Serial.print(F(" gps="));
+  Serial.print(out.gps == GPS_OK ? F("OK") : (out.gps == GPS_LOST ? F("LOST") : F("SEARCH")));
+  Serial.print(F(" site="));       Serial.print(out.site);
+  Serial.print(F(" entry="));      Serial.println(out.entryOk ? F("OK") : F("BLOCK"));
+  Serial.print(F("   heat="));     Serial.print(levelName(out.heat));
+  Serial.print(F(" faint="));      Serial.print(levelName(out.faint));
+  Serial.print(F(" stress="));     Serial.print(levelName(out.stress));
+  Serial.print(F(" alcohol="));    Serial.print(levelName(out.alcohol));
+  Serial.print(F(" wear="));       Serial.println(levelName(out.wear));
+  if (out.overall == EMERGENCY && (out.faint == EMERGENCY || out.heat == EMERGENCY || out.sos))
+    Serial.println(F("   !! NO RESCUE ENTRY WITHOUT SCBA (구조 진입 금지: 공기호흡기 착용 후 진입)"));
+}
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(PIN_SOS, INPUT_PULLUP);
+  pinMode(PIN_STRAP, INPUT_PULLUP);
+  pinMode(PIN_GPS, INPUT_PULLUP);
+  pinMode(PIN_MOTION, INPUT_PULLUP);
+  pinMode(PIN_IMPACT, INPUT_PULLUP);
+  pinMode(PIN_TRIG, OUTPUT);
+  pinMode(PIN_ECHO, INPUT);
+  pinMode(PIN_LED_G, OUTPUT); pinMode(PIN_LED_Y, OUTPUT); pinMode(PIN_LED_R, OUTPUT);
+  pinMode(PIN_VIB, OUTPUT);   pinMode(PIN_BUZZER, OUTPUT);
+
+  logic.sites = SITES;
+  logic.siteCount = sizeof(SITES) / sizeof(SITES[0]);
+  logic.cfg.alcoholThreshold = 500;   // Uno는 0~1023이라 ESP32 기준(2000/4095)을 환산
+  in.ambientC = 25; in.humidity = 50;
+  Serial.println(F("Smart helmet (Tinkercad) start"));
+}
+
+void loop() {
+  uint32_t now = millis();
+  static uint32_t tFast = 0, tDist = 0, tPrint = 0;
+  static Level lastLevel = NORMAL;
+  static bool lastEntry = false;
+
+  if (now - tFast >= 100) {
+    tFast = now;
+    in.tSkin = readTmp36(PIN_T_SKIN);
+    in.tTop  = readTmp36(PIN_T_TOP);
+    in.heartBpm     = 40 + analogRead(PIN_HR) * 140.0 / 1023;
+    in.breathPerMin = 6 + analogRead(PIN_BREATH) * 34.0 / 1023;
+    in.gsrRaw       = analogRead(PIN_GSR);
+    in.alcoholRaw   = analogRead(PIN_ALCOHOL);
+    in.alcoholReady = now >= ALCOHOL_WARMUP_MS;
+    in.strapFastened = digitalRead(PIN_STRAP) == LOW;
+    in.gpsValid      = digitalRead(PIN_GPS) == LOW;
+    in.sosPressed    = digitalRead(PIN_SOS) == LOW;
+    in.accelG  = digitalRead(PIN_IMPACT) == LOW ? 3.0 : 1.0;   // 버튼 = 충격 3g
+    in.gyroDps = digitalRead(PIN_MOTION) == LOW ? 30.0 : 0.0;  // 스위치 연결 = 움직이는 중
+    in.lat = SITES[0].lat + 0.00003; in.lng = SITES[0].lng;
+  }
+  if (now - tDist >= 200) {
+    tDist = now;
+    long cm = readDistanceCm();
+    in.helmetWorn = cm > 0 && cm < 10;   // 10cm 이내 = 착용
+  }
+
+  in.nowMs = now;
+  out = logic.update(in);
+  alertOutput(out.overall, now);
+
+  if (out.overall != lastLevel) {
+    Serial.print(F(">> LEVEL ")); Serial.print(levelName(lastLevel));
+    Serial.print(F(" -> "));      Serial.println(levelName(out.overall));
+    lastLevel = out.overall; printStatus();
+  }
+  if (out.entryOk != lastEntry) {
+    Serial.println(out.entryOk ? F(">> ENTRY_OK") : F(">> ENTRY_BLOCK"));
+    lastEntry = out.entryOk;
+  }
+  if (now - tPrint >= 2000) { tPrint = now; printStatus(); }
+}
