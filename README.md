@@ -120,7 +120,7 @@ Physical_Computing-Ctrl_Z/
 4. `smart_helmet_vitals` — 항목별 판단 동작 확인 (시리얼 출력)
 5. `SmartHelmet_Application/firmware` + iOS 앱 — 최종 시연 (BLE 연동)
 
-앱 설치와 BLE 규약은 [`SmartHelmet_Application/README.md`](SmartHelmet_Application/README.md) 참고.
+앱 설치와 BLE 규약은 [`SmartHelmet_Application/README.md`](SmartHelmet_Application/README.md) 참고. 
 
 ## 경보 단계
 
